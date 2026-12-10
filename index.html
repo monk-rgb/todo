@@ -1,0 +1,1862 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>To-Do List</title>
+  <meta name="description" content="To-do list and alarm clock with custom alarm sounds and dark mode.">
+  <meta name="theme-color" content="#7c3aed">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="To-Do">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <style>
+    /* ================= Theme tokens ================= */
+    :root {
+      --text: #1e1b2e;
+      --muted: #6b6880;
+      --panel: rgba(255, 255, 255, 0.72);
+      --panel-border: rgba(255, 255, 255, 0.6);
+      --item: #ffffff;
+      --item-hover: #faf8ff;
+      --field: #ffffff;
+      --field-border: #e4e0f0;
+      --accent: #7c3aed;
+      --accent-grad: linear-gradient(135deg, #7c3aed, #db2777);
+      --danger: #e11d48;
+      --danger-bg: #ffe4ea;
+      --warn: #b45309;
+      --warn-bg: rgba(217, 119, 6, 0.14);
+      --shadow: 0 20px 50px rgba(76, 29, 149, 0.18);
+      --item-shadow: 0 2px 8px rgba(76, 29, 149, 0.08);
+      --chip: rgba(124, 58, 237, 0.08);
+      --tabbar-h: 72px;
+    }
+    body.dark {
+      --text: #ece9f7;
+      --muted: #a09cb8;
+      --panel: rgba(24, 22, 40, 0.72);
+      --panel-border: rgba(255, 255, 255, 0.08);
+      --item: #24213a;
+      --item-hover: #2b2845;
+      --field: #1c1a30;
+      --field-border: #3a3655;
+      --accent: #a78bfa;
+      --accent-grad: linear-gradient(135deg, #8b5cf6, #ec4899);
+      --danger: #fb7185;
+      --danger-bg: rgba(251, 113, 133, 0.15);
+      --warn: #fbbf24;
+      --warn-bg: rgba(251, 191, 36, 0.14);
+      --shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+      --item-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+      --chip: rgba(167, 139, 250, 0.12);
+    }
+
+    /* ================= Base ================= */
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100dvh;
+      padding: 32px 20px 48px;
+      font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+      color: var(--text);
+      background: linear-gradient(135deg, #c4b5fd 0%, #f9a8d4 50%, #fdba74 100%) fixed;
+      transition: color 0.3s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    /* Dark gradient fades in over the light one (gradients can't transition directly) */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      background: linear-gradient(135deg, #0f0c29 0%, #302b63 55%, #4a1d5e 100%);
+      opacity: 0;
+      transition: opacity 0.4s;
+    }
+    body.dark::before { opacity: 1; }
+    body.is-ringing { overflow: hidden; }
+    body.dark input[type="date"], body.dark input[type="time"],
+    body.dark input[type="datetime-local"], body.dark select { color-scheme: dark; }
+
+    button { cursor: pointer; font: inherit; color: inherit; background: none; border: none; padding: 0; }
+    input, select { font: inherit; }
+    :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    [hidden] { display: none !important; }
+    .visually-hidden {
+      position: absolute; width: 1px; height: 1px; overflow: hidden;
+      clip: rect(0 0 0 0); white-space: nowrap;
+    }
+
+    /* ================= Layout ================= */
+    .shell {
+      position: relative;
+      z-index: 1;
+      max-width: 600px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .app {
+      padding: 28px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 28px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      transition: background 0.3s, border-color 0.3s;
+    }
+
+    /* ---- Menu: pill bar above the card on wide screens, bottom tab bar on phones ---- */
+    .tabs {
+      order: -1;
+      align-self: center;
+      display: flex;
+      gap: 4px;
+      padding: 5px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 999px;
+      box-shadow: var(--item-shadow);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+    }
+    .tab {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 0 24px;
+      font-weight: 600;
+      color: var(--muted);
+      border-radius: 999px;
+      transition: background 0.2s, color 0.2s, box-shadow 0.2s;
+    }
+    .tab-icon { font-size: 1.1rem; line-height: 1; }
+    .tab[aria-selected="true"] {
+      color: #fff;
+      background: var(--accent-grad);
+      box-shadow: 0 4px 12px rgba(124, 58, 237, 0.35);
+    }
+    .tab:not([aria-selected="true"]):hover { color: var(--text); background: var(--chip); }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 22px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 2rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      background: var(--accent-grad);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .header-actions { display: flex; gap: 8px; align-items: center; }
+    .theme-btn, .install-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 40px;
+      padding: 0 14px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      border-radius: 999px;
+      transition: transform 0.15s, background 0.2s;
+    }
+    .theme-btn { color: var(--text); background: var(--chip); }
+    .theme-btn:hover { background: var(--item-hover); }
+    .install-btn { color: #fff; background: var(--accent-grad); box-shadow: 0 4px 12px rgba(124, 58, 237, 0.35); }
+    .theme-btn:hover, .install-btn:hover { transform: translateY(-1px); }
+
+    /* ================= To-Do tab ================= */
+    .add-form {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 20px;
+      padding: 8px;
+      background: var(--field);
+      border: 1px solid var(--field-border);
+      border-radius: 20px;
+      box-shadow: var(--item-shadow);
+      transition: border-color 0.2s, box-shadow 0.2s, background 0.3s;
+    }
+    .add-form:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--chip); }
+    .add-form input[type="text"] {
+      width: 100%;
+      padding: 12px;
+      font-size: 1rem;
+      color: var(--text);
+      background: transparent;
+      border: none;
+      outline: none;
+    }
+    .add-form input[type="text"]::placeholder { color: var(--muted); }
+    .add-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .field-chip {
+      flex: 1 1 130px;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 46px;
+      padding: 0 10px;
+      font-size: 0.9rem;
+      color: var(--muted);
+      background: var(--chip);
+      border-radius: 14px;
+      cursor: pointer;
+    }
+    .field-chip input {
+      flex: 1;
+      min-width: 0;
+      padding: 8px 0;
+      font-size: 0.9rem;
+      color: var(--text);
+      background: transparent;
+      border: none;
+      outline: none;
+    }
+    .add-btn {
+      flex: 0 0 auto;
+      min-height: 46px;
+      padding: 0 24px;
+      font-weight: 700;
+      color: #fff;
+      background: var(--accent-grad);
+      border-radius: 14px;
+      box-shadow: 0 6px 16px rgba(124, 58, 237, 0.35);
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    .add-btn:hover { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(124, 58, 237, 0.45); }
+
+    .task-list, .alarm-list, .sound-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+
+    /* Task card: [check] [text takes the free width] [date + reminder] [delete].
+       On phones the date + reminder move to a second row (see the max-width: 520px rules). */
+    .task {
+      display: grid;
+      grid-template-columns: 44px minmax(0, 1fr) auto auto;
+      align-items: center;
+      gap: 4px 8px;
+      padding: 8px 10px 8px 6px;
+      background: var(--item);
+      border-radius: 18px;
+      box-shadow: var(--item-shadow);
+      transition: background 0.2s, opacity 0.2s;
+    }
+    .task:hover { background: var(--item-hover); }
+    .task.done { opacity: 0.65; }
+    .check {
+      width: 44px;
+      height: 44px;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+    }
+    .check input {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 26px;
+      height: 26px;
+      margin: 0;
+      border: 2px solid var(--field-border);
+      border-radius: 50%;
+      cursor: pointer;
+      background-repeat: no-repeat;
+      background-position: center;
+      transition: border-color 0.15s, background-color 0.15s;
+    }
+    .check input:hover { border-color: var(--accent); }
+    .check input:checked {
+      border-color: transparent;
+      background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E"),
+        var(--accent-grad);
+      background-size: 16px 16px, 100% 100%;
+    }
+    .task-text {
+      min-width: 0;
+      padding: 6px 0;
+      line-height: 1.4;
+      overflow-wrap: anywhere;
+    }
+    .task.done .task-text { text-decoration: line-through; color: var(--muted); }
+    .task-meta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 6px;
+    }
+    .chip-input, .chip-btn {
+      min-height: 40px;
+      padding: 0 12px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: var(--muted);
+      background: var(--chip);
+      border: 1px solid transparent;
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+    }
+    .chip-input:hover, .chip-input:focus { border-color: var(--accent); }
+    .chip-input.overdue { color: var(--danger); background: var(--danger-bg); font-weight: 700; }
+    .chip-input.today { color: var(--warn); background: var(--warn-bg); font-weight: 700; }
+    .chip-btn:hover { background: var(--item-hover); border-color: var(--field-border); }
+    .chip-btn.set { color: var(--accent); font-weight: 700; }
+    .icon-btn {
+      width: 40px;
+      height: 40px;
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+      font-size: 1.3rem;
+      line-height: 1;
+      color: var(--muted);
+      border-radius: 50%;
+      transition: background 0.15s, color 0.15s;
+    }
+    .icon-btn:hover { background: var(--chip); color: var(--text); }
+    .icon-btn.danger:hover { color: var(--danger); background: var(--danger-bg); }
+    .icon-btn.small { width: 32px; height: 32px; font-size: 1rem; }
+    .alarm-wrap { position: relative; display: inline-flex; align-items: center; }
+    /* The real date+time picker stays invisible; the bell button opens it */
+    .alarm-input {
+      position: absolute; right: 0; bottom: 0;
+      width: 1px; height: 1px; padding: 0; border: 0;
+      opacity: 0; pointer-events: none;
+    }
+
+    .empty { margin: 0; padding: 28px 0; text-align: center; color: var(--muted); }
+    .footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 16px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .text-btn {
+      min-height: 40px;
+      padding: 0 12px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      border-radius: 999px;
+      transition: background 0.15s, color 0.15s;
+    }
+    .text-btn:hover { color: var(--text); background: var(--chip); }
+
+    /* ================= Alarms tab ================= */
+    .next-alarm {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 16px;
+      padding: 14px 16px;
+      background: var(--chip);
+      border-radius: 18px;
+    }
+    .next-alarm .big-icon { font-size: 1.8rem; }
+    .next-alarm strong { display: block; font-size: 1.02rem; }
+    .next-alarm span { font-size: 0.85rem; color: var(--muted); }
+
+    .alarm-card {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px 6px 6px;
+      background: var(--item);
+      border-radius: 20px;
+      box-shadow: var(--item-shadow);
+    }
+    .alarm-main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 10px 12px;
+      text-align: left;
+      border-radius: 14px;
+      transition: background 0.15s, opacity 0.2s;
+    }
+    .alarm-main:hover { background: var(--item-hover); }
+    .alarm-card.off .alarm-main { opacity: 0.5; }
+    .alarm-time {
+      font-size: 2.2rem;
+      font-weight: 700;
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+    }
+    .alarm-time small { margin-left: 4px; font-size: 1rem; font-weight: 600; color: var(--muted); }
+    .alarm-info { font-size: 0.9rem; color: var(--muted); overflow-wrap: anywhere; }
+    .alarm-info b { color: var(--text); font-weight: 600; }
+    .alarm-next { font-size: 0.8rem; font-weight: 600; color: var(--accent); }
+
+    /* On/off switch */
+    .switch { position: relative; flex: 0 0 auto; width: 56px; height: 34px; }
+    .switch input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+    .switch .track { position: absolute; inset: 0; border-radius: 999px; background: var(--field-border); transition: background 0.2s; }
+    .switch .track::after {
+      content: "";
+      position: absolute;
+      top: 4px; left: 4px;
+      width: 26px; height: 26px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+      transition: transform 0.2s;
+    }
+    .switch input:checked + .track { background: var(--accent-grad); }
+    .switch input:checked + .track::after { transform: translateX(22px); }
+    .switch input:focus-visible + .track { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+    .big-btn {
+      width: 100%;
+      min-height: 54px;
+      margin-top: 14px;
+      font-size: 1rem;
+      font-weight: 700;
+      color: #fff;
+      background: var(--accent-grad);
+      border-radius: 18px;
+      box-shadow: 0 6px 16px rgba(124, 58, 237, 0.35);
+      transition: transform 0.15s;
+    }
+    .big-btn:hover { transform: translateY(-1px); }
+
+    .sounds { margin-top: 24px; padding: 18px; background: var(--chip); border-radius: 22px; }
+    .sounds h2 { margin: 0 0 14px; font-size: 1.05rem; }
+    .setting-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 12px; font-size: 0.9rem; }
+    .setting-row > label { min-width: 110px; font-weight: 600; }
+    .setting-row input[type="range"] { flex: 1; min-width: 120px; height: 32px; accent-color: var(--accent); cursor: pointer; }
+    .select {
+      flex: 1;
+      min-width: 0;
+      min-height: 44px;
+      padding: 0 12px;
+      color: var(--text);
+      background: var(--field);
+      border: 1px solid var(--field-border);
+      border-radius: 12px;
+      cursor: pointer;
+    }
+    .preview-btn {
+      flex: 0 0 auto;
+      width: 44px;
+      height: 44px;
+      display: grid;
+      place-items: center;
+      font-size: 0.95rem;
+      color: var(--accent);
+      background: var(--field);
+      border-radius: 50%;
+      box-shadow: var(--item-shadow);
+    }
+    .preview-btn.playing { color: #fff; background: var(--accent-grad); }
+    .sound-list { gap: 6px; margin: 14px 0 12px; }
+    .sound-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 56px;
+      padding: 6px 6px 6px 14px;
+      background: var(--item);
+      border-radius: 14px;
+    }
+    .sound-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+    .sound-name small { display: block; font-size: 0.75rem; font-weight: 400; color: var(--muted); }
+    .upload-btn {
+      width: 100%;
+      min-height: 52px;
+      font-weight: 700;
+      color: var(--accent);
+      border: 2px dashed var(--accent);
+      border-radius: 14px;
+      transition: background 0.15s;
+    }
+    .upload-btn:hover { background: var(--item); }
+    .hint { margin: 8px 0 0; font-size: 0.8rem; color: var(--muted); text-align: center; }
+
+    /* ================= Alarm editor (dialog) ================= */
+    .sheet {
+      width: min(440px, calc(100% - 24px));
+      max-width: none;
+      max-height: calc(100dvh - 24px);
+      padding: 0;
+      color: var(--text);
+      background: var(--item);
+      border: none;
+      border-radius: 28px;
+      box-shadow: var(--shadow);
+    }
+    .sheet[open] { animation: sheet-in 0.25s ease-out; }
+    .sheet::backdrop { background: rgba(15, 12, 41, 0.5); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+    .sheet form { display: flex; flex-direction: column; gap: 18px; padding: 24px; }
+    .sheet h2 { margin: 0; font-size: 1.25rem; }
+    .field-label { display: block; margin-bottom: 8px; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+    .big-time {
+      width: 100%;
+      padding: 10px;
+      font-size: 2.6rem;
+      font-weight: 700;
+      text-align: center;
+      color: var(--text);
+      background: var(--field);
+      border: 1px solid var(--field-border);
+      border-radius: 18px;
+    }
+    .text-input {
+      width: 100%;
+      min-height: 48px;
+      padding: 0 14px;
+      font-size: 1rem;
+      color: var(--text);
+      background: var(--field);
+      border: 1px solid var(--field-border);
+      border-radius: 14px;
+    }
+    .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+    .day {
+      aspect-ratio: 1;
+      min-height: 40px;
+      font-weight: 700;
+      color: var(--muted);
+      background: var(--chip);
+      border-radius: 50%;
+      transition: background 0.15s, color 0.15s;
+    }
+    .day[aria-pressed="true"] { color: #fff; background: var(--accent-grad); }
+    .quick-days { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .quick-days button {
+      min-height: 36px;
+      padding: 0 12px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: var(--chip);
+      border-radius: 999px;
+    }
+    .quick-days button:hover { background: var(--item-hover); }
+    .repeat-hint { margin-top: 8px; font-size: 0.82rem; color: var(--muted); }
+    .sound-pick { display: flex; align-items: center; gap: 8px; }
+    .sheet-actions { display: flex; gap: 8px; }
+    .sheet-actions button { flex: 1; min-height: 52px; font-weight: 700; border-radius: 14px; }
+    .btn-secondary { background: var(--chip); }
+    .btn-primary { color: #fff; background: var(--accent-grad); }
+    .btn-danger { flex: 0 0 auto !important; padding: 0 16px !important; color: var(--danger); background: var(--danger-bg); }
+
+    /* ================= Ringing screen ================= */
+    .ring-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 32px 24px calc(32px + env(safe-area-inset-bottom));
+      text-align: center;
+      color: #fff;
+      background: linear-gradient(135deg, #6d28d9, #db2777, #f97316);
+      background-size: 300% 300%;
+      animation: ring-bg 8s ease infinite;
+    }
+    body.dark .ring-screen { background-image: linear-gradient(135deg, #1e1b4b, #6d28d9, #9d174d); }
+    .ring-pulse { position: relative; width: 120px; height: 120px; display: grid; place-items: center; margin-bottom: 8px; font-size: 3.5rem; }
+    .ring-pulse::before, .ring-pulse::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.25);
+      animation: pulse 2s ease-out infinite;
+    }
+    .ring-pulse::after { animation-delay: 1s; }
+    .ring-pulse span { position: relative; display: inline-block; animation: ring 0.6s ease-in-out infinite; }
+    .ring-kind { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.15em; text-transform: uppercase; opacity: 0.85; }
+    .ring-clock { font-size: clamp(3.5rem, 18vw, 6rem); font-weight: 800; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+    .ring-clock small { margin-left: 6px; font-size: 0.35em; font-weight: 700; }
+    .ring-label { max-width: 600px; margin: 4px 0 0; font-size: 1.4rem; font-weight: 600; overflow-wrap: anywhere; }
+    .ring-hint { padding: 8px 14px; font-size: 0.9rem; background: rgba(0, 0, 0, 0.25); border-radius: 999px; }
+    .ring-actions { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 420px; margin-top: 28px; }
+    .ring-actions button { min-height: 64px; font-size: 1.15rem; font-weight: 700; border-radius: 20px; }
+    .ring-snooze { color: #fff; background: rgba(255, 255, 255, 0.18); border: 2px solid rgba(255, 255, 255, 0.55) !important; }
+    .ring-stop { color: #6d28d9; background: #fff; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2); }
+    .ring-done { min-height: 48px !important; color: #fff; text-decoration: underline; }
+    .ring-screen :focus-visible { outline-color: #fff; }
+
+    /* ================= Toast ================= */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      z-index: 50;
+      max-width: calc(100% - 32px);
+      padding: 12px 20px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      text-align: center;
+      color: #fff;
+      background: #1e1b2e;
+      border-radius: 999px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+      opacity: 0;
+      transform: translate(-50%, 20px);
+      pointer-events: none;
+      transition: opacity 0.25s, transform 0.25s;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    body.dark .toast { color: #1e1b2e; background: #ece9f7; }
+
+    /* ================= Liquid background & bubbles ================= */
+    .liquid, .bubbles { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+    .blob {
+      position: absolute;
+      width: 46vmax;
+      height: 46vmax;
+      opacity: 0.55;
+      filter: blur(50px);
+      animation: morph 14s ease-in-out infinite, drift 24s ease-in-out infinite alternate;
+      transition: opacity 0.4s, background 0.4s;
+    }
+    .blob.b1 { top: -12vmax; left: -10vmax; background: #a78bfa; }
+    .blob.b2 { top: 30%; right: -14vmax; background: #f472b6; animation-delay: -4s, -8s; animation-duration: 16s, 28s; }
+    .blob.b3 { bottom: -16vmax; left: 15%; background: #fb923c; animation-delay: -8s, -3s; animation-duration: 18s, 22s; }
+    .blob.b4 { top: 10%; left: 35%; width: 30vmax; height: 30vmax; background: #60a5fa; opacity: 0.35; animation-delay: -2s, -12s; animation-duration: 12s, 30s; }
+    body.dark .blob { opacity: 0.4; }
+    body.dark .blob.b1 { background: #7c3aed; }
+    body.dark .blob.b2 { background: #db2777; }
+    body.dark .blob.b3 { background: #4f46e5; }
+    body.dark .blob.b4 { background: #0ea5e9; opacity: 0.25; }
+    .wave { position: absolute; left: 0; bottom: 0; width: 200%; animation: wave-flow linear infinite; }
+    .wave path { transition: fill 0.4s; }
+    .wave.w1 { height: 140px; animation-duration: 18s; }
+    .wave.w2 { height: 100px; animation-duration: 11s; animation-direction: reverse; }
+    .wave.w1 path { fill: rgba(255, 255, 255, 0.25); }
+    .wave.w2 path { fill: rgba(255, 255, 255, 0.35); }
+    body.dark .wave.w1 path { fill: rgba(139, 92, 246, 0.22); }
+    body.dark .wave.w2 path { fill: rgba(236, 72, 153, 0.16); }
+    .bubble {
+      position: absolute;
+      bottom: -150px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0.25) 35%, rgba(255, 255, 255, 0.08) 70%);
+      border: 1px solid rgba(255, 255, 255, 0.5);
+      box-shadow: inset 0 0 12px rgba(255, 255, 255, 0.35);
+      animation: rise linear infinite, sway ease-in-out infinite alternate;
+    }
+    body.dark .bubble {
+      background: radial-gradient(circle at 30% 30%, rgba(216, 180, 254, 0.55) 0%, rgba(167, 139, 250, 0.15) 40%, rgba(167, 139, 250, 0.04) 70%);
+      border-color: rgba(216, 180, 254, 0.25);
+      box-shadow: inset 0 0 12px rgba(216, 180, 254, 0.2);
+    }
+
+    /* ================= Animations ================= */
+    @keyframes morph {
+      0%, 100% { border-radius: 60% 40% 30% 70% / 60% 30% 70% 40%; }
+      25%      { border-radius: 30% 60% 70% 40% / 50% 60% 30% 60%; }
+      50%      { border-radius: 50% 50% 35% 65% / 35% 65% 50% 50%; }
+      75%      { border-radius: 70% 30% 50% 50% / 30% 40% 60% 70%; }
+    }
+    @keyframes drift {
+      0%   { transform: translate(0, 0) rotate(0deg) scale(1); }
+      50%  { transform: translate(8vw, 6vh) rotate(90deg) scale(1.1); }
+      100% { transform: translate(-6vw, 10vh) rotate(180deg) scale(0.95); }
+    }
+    @keyframes wave-flow { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+    @keyframes rise {
+      0%   { transform: translateY(0) scale(0.8); opacity: 0; }
+      10%, 90% { opacity: 1; }
+      100% { transform: translateY(calc(-100vh - 300px)) scale(1.1); opacity: 0; }
+    }
+    @keyframes sway { from { margin-left: -20px; } to { margin-left: 20px; } }
+    @keyframes ring {
+      0%, 100% { transform: rotate(0); }
+      20% { transform: rotate(-18deg); }
+      40% { transform: rotate(18deg); }
+      60% { transform: rotate(-12deg); }
+      80% { transform: rotate(12deg); }
+    }
+    @keyframes pulse { from { transform: scale(1); opacity: 0.7; } to { transform: scale(1.9); opacity: 0; } }
+    @keyframes ring-bg { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+    @keyframes sheet-in { from { transform: translateY(16px); opacity: 0; } to { transform: none; opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) {
+      .bubbles { display: none; }
+      .blob, .wave, .ring-screen, .ring-pulse::before, .ring-pulse::after, .ring-pulse span { animation: none; }
+    }
+
+    /* ================= Wide screens ================= */
+    @media (min-width: 600px) {
+      .ring-actions { flex-direction: row; flex-wrap: wrap; }
+      .ring-actions button { flex: 1; }
+      .ring-actions .ring-done { flex-basis: 100%; }
+    }
+
+    /* ================= Phones ================= */
+    @media (max-width: 720px) {
+      body { padding: 12px 12px calc(var(--tabbar-h) + 24px + env(safe-area-inset-bottom)); }
+      .tabs {
+        order: 0;
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 20;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+        padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+        border-radius: 24px 24px 0 0;
+        border-bottom: none;
+        box-shadow: 0 -6px 24px rgba(76, 29, 149, 0.15);
+      }
+      .tab {
+        flex-direction: column;
+        gap: 2px;
+        min-height: calc(var(--tabbar-h) - 12px);
+        padding: 4px;
+        font-size: 0.8rem;
+        border-radius: 18px;
+      }
+      .tab-icon { font-size: 1.45rem; }
+      .app { padding: 20px 14px; border-radius: 24px; }
+      h1 { font-size: 1.7rem; }
+      .theme-btn .btn-label { display: none; }
+      .theme-btn { width: 44px; min-height: 44px; padding: 0; font-size: 1.1rem; }
+      .install-btn { min-height: 44px; }
+      .toast { bottom: calc(var(--tabbar-h) + 16px + env(safe-area-inset-bottom)); }
+      .setting-row > label { flex-basis: 100%; }
+    }
+    @media (max-width: 520px) {
+      /* Phones: delete stays top-right next to the text; date and reminder get their own row below */
+      .task { grid-template-columns: 44px minmax(0, 1fr) auto; }
+      .task-meta { order: 1; grid-column: 2 / -1; justify-content: flex-start; }
+      .chip-input { padding: 0 8px; }
+      .icon-btn { width: 44px; height: 44px; }
+      .chip-input, .chip-btn { min-height: 44px; }
+      .alarm-time { font-size: 2rem; }
+      .sheet {
+        width: 100%;
+        max-height: 92dvh;
+        margin: auto 0 0;
+        border-radius: 28px 28px 0 0;
+      }
+      .sheet form { padding: 20px 16px calc(20px + env(safe-area-inset-bottom)); }
+    }
+    @media (max-width: 420px) {
+      .add-btn { flex: 1 1 100%; }
+      .task-meta { grid-column: 1 / -1; padding-left: 6px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="liquid" aria-hidden="true">
+    <div class="blob b1"></div>
+    <div class="blob b2"></div>
+    <div class="blob b3"></div>
+    <div class="blob b4"></div>
+    <!-- Each wave SVG holds the same wave twice side by side, so sliding it left by half loops seamlessly -->
+    <svg class="wave w1" viewBox="0 0 2880 120" preserveAspectRatio="none">
+      <path d="M0,60 C240,110 480,10 720,60 C960,110 1200,10 1440,60 C1680,110 1920,10 2160,60 C2400,110 2640,10 2880,60 L2880,120 L0,120 Z"/>
+    </svg>
+    <svg class="wave w2" viewBox="0 0 2880 120" preserveAspectRatio="none">
+      <path d="M0,70 C360,20 1080,120 1440,70 C1800,20 2520,120 2880,70 L2880,120 L0,120 Z"/>
+    </svg>
+  </div>
+  <div class="bubbles" id="bubbles" aria-hidden="true"></div>
+
+  <div class="shell">
+    <main class="app">
+      <header>
+        <h1 id="page-title">To-Do</h1>
+        <div class="header-actions">
+          <button class="install-btn" id="install-btn" hidden>⬇ Install app</button>
+          <button class="theme-btn" id="theme-toggle" aria-label="Switch to dark mode">
+            <span id="theme-icon" aria-hidden="true">🌙</span><span class="btn-label" id="theme-label">Dark</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- ============ To-Do tab ============ -->
+      <section id="view-todo" role="tabpanel" aria-labelledby="tab-todo">
+        <form id="todo-form" class="add-form">
+          <input type="text" id="todo-input" placeholder="What needs to be done?" autocomplete="off" required aria-label="New task">
+          <div class="add-row">
+            <label class="field-chip" title="Due date (optional)">
+              <span aria-hidden="true">📅</span>
+              <input type="date" id="due-input" aria-label="Due date (optional)">
+            </label>
+            <label class="field-chip" title="Reminder time (optional)">
+              <span aria-hidden="true">⏰</span>
+              <input type="time" id="reminder-input" aria-label="Reminder time (optional)">
+            </label>
+            <button type="submit" class="add-btn">Add</button>
+          </div>
+        </form>
+
+        <ul class="task-list" id="todo-list"></ul>
+        <p class="empty" id="todo-empty">No tasks yet. Add one above!</p>
+
+        <div class="footer">
+          <span id="todo-count">0 items left</span>
+          <button class="text-btn" id="clear-done">Clear completed</button>
+        </div>
+      </section>
+
+      <!-- ============ Alarms tab ============ -->
+      <section id="view-alarms" role="tabpanel" aria-labelledby="tab-alarms" hidden>
+        <div class="next-alarm" aria-live="polite">
+          <span class="big-icon" aria-hidden="true">⏰</span>
+          <div><strong id="next-alarm-title">No alarms on</strong><span id="next-alarm-sub">Tap “New alarm” to add one</span></div>
+        </div>
+
+        <ul class="alarm-list" id="alarm-list"></ul>
+        <p class="empty" id="alarm-empty">No alarms yet.</p>
+        <button class="big-btn" id="new-alarm">＋ New alarm</button>
+
+        <section class="sounds" aria-labelledby="sounds-title">
+          <h2 id="sounds-title">🔊 Sounds</h2>
+          <div class="setting-row">
+            <label for="volume">Volume</label>
+            <input type="range" id="volume" min="0.05" max="1" step="0.05">
+          </div>
+          <div class="setting-row">
+            <label for="task-sound">Task reminders</label>
+            <select class="select" id="task-sound"></select>
+            <button type="button" class="preview-btn" id="task-sound-preview" aria-label="Play preview">▶</button>
+          </div>
+          <ul class="sound-list" id="sound-list" aria-label="Available sounds"></ul>
+          <button type="button" class="upload-btn" id="upload-btn">⬆ Upload your own sound</button>
+          <input type="file" id="sound-upload" accept=".mp3,.wav,.m4a,audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a,audio/aac" multiple hidden>
+          <p class="hint">MP3, WAV or M4A. Saved in this browser, so it's still here after a refresh.</p>
+        </section>
+      </section>
+    </main>
+
+    <!-- Menu: pill bar above the card on wide screens, bottom tab bar on phones -->
+    <nav class="tabs" role="tablist" aria-label="Sections">
+      <button class="tab" role="tab" id="tab-todo" data-tab="todo" aria-controls="view-todo" aria-selected="true">
+        <span class="tab-icon" aria-hidden="true">✅</span><span>To-Do</span>
+      </button>
+      <button class="tab" role="tab" id="tab-alarms" data-tab="alarms" aria-controls="view-alarms" aria-selected="false" tabindex="-1">
+        <span class="tab-icon" aria-hidden="true">⏰</span><span>Alarms</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ============ Alarm editor ============ -->
+  <dialog class="sheet" id="alarm-editor" aria-labelledby="editor-title">
+    <form id="alarm-form">
+      <h2 id="editor-title">New alarm</h2>
+      <div>
+        <label class="visually-hidden" for="ae-time">Time</label>
+        <input type="time" class="big-time" id="ae-time" required>
+      </div>
+      <div>
+        <label class="field-label" for="ae-label">Label</label>
+        <input type="text" class="text-input" id="ae-label" placeholder="Alarm" maxlength="60" autocomplete="off">
+      </div>
+      <div>
+        <span class="field-label" id="days-label">Repeat</span>
+        <div class="days" id="ae-days" role="group" aria-labelledby="days-label"></div>
+        <div class="quick-days">
+          <button type="button" data-days="0,1,2,3,4,5,6">Every day</button>
+          <button type="button" data-days="1,2,3,4,5">Weekdays</button>
+          <button type="button" data-days="0,6">Weekends</button>
+          <button type="button" data-days="">Once</button>
+        </div>
+        <div class="repeat-hint" id="repeat-hint"></div>
+      </div>
+      <div>
+        <label class="field-label" for="ae-sound">Sound</label>
+        <div class="sound-pick">
+          <select class="select" id="ae-sound"></select>
+          <button type="button" class="preview-btn" id="ae-sound-preview" aria-label="Play preview">▶</button>
+        </div>
+      </div>
+      <div class="sheet-actions">
+        <button type="button" class="btn-danger" id="ae-delete">Delete</button>
+        <button type="button" class="btn-secondary" id="ae-cancel">Cancel</button>
+        <button type="submit" class="btn-primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ============ Full-screen ringing popup ============ -->
+  <div class="ring-screen" id="ring-screen" role="alertdialog" aria-modal="true" aria-labelledby="ring-label" hidden>
+    <div class="ring-pulse" aria-hidden="true"><span>⏰</span></div>
+    <div class="ring-kind" id="ring-kind">Alarm</div>
+    <div class="ring-clock" id="ring-clock"></div>
+    <p class="ring-label" id="ring-label"></p>
+    <div class="ring-hint" id="ring-hint" hidden>🔇 Tap anywhere to turn on the sound</div>
+    <div class="ring-actions">
+      <button class="ring-snooze" id="ring-snooze">💤 Snooze 5 min</button>
+      <button class="ring-stop" id="ring-stop">Stop</button>
+      <button class="ring-done" id="ring-done" hidden>✓ Mark task done</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    'use strict';
+
+    // ================= Helpers =================
+    const $ = (id) => document.getElementById(id);
+    const pad = (n) => String(n).padStart(2, '0');
+    const MINUTE = 60 * 1000;
+
+    function load(key, fallback) {
+      try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+    }
+    function store(key, value) { localStorage.setItem(key, JSON.stringify(value)); }
+    function uid() {
+      return (crypto.randomUUID && crypto.randomUUID()) || Date.now().toString(36) + Math.random().toString(36).slice(2);
+    }
+
+    // Local date as YYYY-MM-DD and date+time as YYYY-MM-DDTHH:MM (the date/datetime input formats)
+    const dateStr = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const toLocalInput = (d) => `${dateStr(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+    const timeFmt = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' });
+    const formatTime = (d) => timeFmt.format(d);
+    // Splits "7:30 AM" into { main: "7:30", period: "AM" } (period is empty in 24-hour locales)
+    function timeParts(d) {
+      const parts = timeFmt.formatToParts(d);
+      return {
+        main: parts.filter((p) => p.type !== 'dayPeriod').map((p) => p.value).join('').trim(),
+        period: parts.find((p) => p.type === 'dayPeriod')?.value || '',
+      };
+    }
+    function setTimeText(el, d) {
+      const { main, period } = timeParts(d);
+      el.textContent = main;
+      if (period) {
+        const small = document.createElement('small');
+        small.textContent = period;
+        el.append(small);
+      }
+    }
+    function formatWhen(value) { // for task reminders ("YYYY-MM-DDTHH:MM")
+      const d = new Date(value);
+      return value.slice(0, 10) === dateStr()
+        ? formatTime(d)
+        : `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${formatTime(d)}`;
+    }
+    function relative(t) {
+      const mins = Math.max(1, Math.ceil((t - Date.now()) / MINUTE));
+      if (mins < 60) return `${mins} min`;
+      const h = Math.floor(mins / 60), m = mins % 60;
+      if (h < 24) return m ? `${h} h ${m} min` : `${h} h`;
+      if (h < 25) return '24 h';
+      const days = Math.floor(h / 24), rest = h % 24;
+      return rest ? `${days} d ${rest} h` : `${days} d`;
+    }
+
+    let toastTimer;
+    function toast(message) {
+      const el = $('toast');
+      el.textContent = message;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+    }
+
+    // ================= Settings =================
+    const DEFAULT_SOUND = 'builtin:classic';
+    const oldSound = load('alarmSound', null); // settings from the previous version
+    const settings = {
+      volume: oldSound?.volume ?? 0.8,
+      taskSound: oldSound?.sound ? `builtin:${oldSound.sound}` : DEFAULT_SOUND,
+      ...load('settings', {}),
+    };
+    const saveSettings = () => store('settings', settings);
+
+    // ================= Tabs =================
+    const TAB_TITLES = { todo: 'To-Do', alarms: 'Alarms' };
+    const tabButtons = [...document.querySelectorAll('[role="tab"]')];
+
+    function showTab(name) {
+      if (!TAB_TITLES[name]) name = 'todo';
+      tabButtons.forEach((btn) => {
+        const on = btn.dataset.tab === name;
+        btn.setAttribute('aria-selected', on);
+        btn.tabIndex = on ? 0 : -1;
+      });
+      document.querySelectorAll('[role="tabpanel"]').forEach((panel) => { panel.hidden = panel.id !== `view-${name}`; });
+      $('page-title').textContent = TAB_TITLES[name];
+      localStorage.setItem('tab', name);
+      if (location.hash !== `#${name}`) history.replaceState(null, '', `#${name}`);
+      if (name === 'alarms') renderAlarms();
+      stopPreview();
+    }
+    tabButtons.forEach((btn, i) => {
+      btn.addEventListener('click', () => showTab(btn.dataset.tab));
+      btn.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        const next = tabButtons[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabButtons.length) % tabButtons.length];
+        next.focus();
+        showTab(next.dataset.tab);
+      });
+    });
+    window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
+
+    // ================= Audio =================
+    let audioCtx = null;
+    // Browsers only allow sound after the user has interacted with the page
+    function unlockAudio() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+    document.addEventListener('pointerdown', unlockAudio, { once: true });
+    document.addEventListener('keydown', unlockAudio, { once: true });
+
+    // One synthesized note with a quick fade in and a decay, routed into `out`
+    function tone(out, t, { freq, endFreq, type = 'sine', start = 0, dur = 0.15, peak = 0.3, attack = 0.01 }) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t + start);
+      if (endFreq) osc.frequency.linearRampToValueAtTime(endFreq, t + start + dur);
+      gain.gain.setValueAtTime(0.0001, t + start);
+      gain.gain.exponentialRampToValueAtTime(peak, t + start + attack);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + start + dur);
+      osc.connect(gain).connect(out);
+      osc.start(t + start);
+      osc.stop(t + start + dur + 0.02);
+    }
+
+    // Built-in sounds: no audio files needed. `every` = repeat interval (ms) while ringing.
+    const BUILTIN = {
+      classic: { name: 'Classic (default)', every: 1200,
+        play: (o, t) => [0, 0.2, 0.4].forEach((s) => tone(o, t, { freq: 880, start: s })) },
+      digital: { name: 'Digital clock', every: 1000,
+        play: (o, t) => [0, 0.12, 0.24, 0.36].forEach((s) =>
+          tone(o, t, { freq: 1050, type: 'square', start: s, dur: 0.08, peak: 0.12, attack: 0.005 })) },
+      chime: { name: 'Chime', every: 2200,
+        play: (o, t) => [523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
+          tone(o, t, { freq: f, start: i * 0.18, dur: 1.2, peak: 0.25 })) },
+      bell: { name: 'Bell', every: 1800,
+        play: (o, t) => [[1, 0.3], [2, 0.15], [2.76, 0.1], [5.4, 0.05]].forEach(([mult, peak]) =>
+          tone(o, t, { freq: 660 * mult, dur: 1.6 / mult ** 0.3, peak, attack: 0.005 })) },
+      siren: { name: 'Siren', every: 1300,
+        play: (o, t) => {
+          tone(o, t, { freq: 600, endFreq: 1200, type: 'triangle', dur: 0.6, peak: 0.25, attack: 0.05 });
+          tone(o, t, { freq: 1200, endFreq: 600, type: 'triangle', start: 0.6, dur: 0.6, peak: 0.25, attack: 0.05 });
+        } },
+    };
+
+    // Uploaded sounds, loaded from IndexedDB: { id, name, type, data, url }
+    let customSounds = [];
+
+    function resolveSound(id) {
+      if (id?.startsWith('builtin:') && BUILTIN[id.slice(8)]) return id;
+      if (id?.startsWith('custom:') && customSounds.some((s) => `custom:${s.id}` === id)) return id;
+      return DEFAULT_SOUND;
+    }
+
+    // Starts a sound. Returns { started: Promise<boolean>, stop() }.
+    function startSound(id, { loop = false, onEnd } = {}) {
+      id = resolveSound(id);
+      unlockAudio();
+
+      if (id.startsWith('builtin:')) {
+        const sound = BUILTIN[id.slice(8)];
+        const out = audioCtx.createGain(); // per-player volume, so stop() can silence it at once
+        out.gain.value = settings.volume;
+        out.connect(audioCtx.destination);
+        const once = () => sound.play(out, audioCtx.currentTime + 0.03);
+        once();
+        const timer = loop ? setInterval(once, sound.every) : null;
+        const endTimer = !loop && onEnd ? setTimeout(onEnd, Math.max(sound.every, 1500)) : null;
+        const started = audioCtx.state === 'running'
+          ? Promise.resolve(true)
+          : Promise.race([audioCtx.resume().then(() => audioCtx.state === 'running'),
+                          new Promise((r) => setTimeout(() => r(false), 600))]).catch(() => false);
+        return {
+          started,
+          stop() {
+            clearInterval(timer);
+            clearTimeout(endTimer);
+            out.gain.cancelScheduledValues(0);
+            out.gain.setValueAtTime(0, audioCtx.currentTime);
+            setTimeout(() => out.disconnect(), 200);
+          },
+        };
+      }
+
+      const sound = customSounds.find((s) => `custom:${s.id}` === id);
+      const audio = new Audio(sound.url);
+      audio.loop = loop;
+      audio.volume = settings.volume;
+      if (onEnd) audio.addEventListener('ended', onEnd);
+      const started = audio.play().then(() => true, () => false);
+      return {
+        started,
+        stop() { audio.pause(); audio.removeAttribute('src'); audio.load(); },
+      };
+    }
+
+    // ---- Preview buttons (one preview at a time) ----
+    let preview = null; // { player, btn }
+    function stopPreview() {
+      if (!preview) return;
+      preview.player.stop();
+      clearTimeout(preview.timer);
+      preview.btn.textContent = '▶';
+      preview.btn.classList.remove('playing');
+      preview.btn.setAttribute('aria-label', 'Play preview');
+      preview = null;
+    }
+    function togglePreview(btn, soundId) {
+      const same = preview?.btn === btn;
+      stopPreview();
+      if (same) return;
+      const player = startSound(soundId, { onEnd: () => { if (preview?.player === player) stopPreview(); } });
+      btn.textContent = '■';
+      btn.classList.add('playing');
+      btn.setAttribute('aria-label', 'Stop preview');
+      preview = { player, btn, timer: setTimeout(() => { if (preview?.player === player) stopPreview(); }, 10000) };
+      player.started.then((ok) => {
+        if (!ok && preview?.player === player) { stopPreview(); toast("Couldn't play that sound"); }
+      });
+    }
+
+    function fillSoundSelect(select, value) {
+      select.innerHTML = '';
+      const builtIn = document.createElement('optgroup');
+      builtIn.label = 'Built-in';
+      for (const [key, s] of Object.entries(BUILTIN)) builtIn.append(new Option(s.name, `builtin:${key}`));
+      select.append(builtIn);
+      if (customSounds.length) {
+        const mine = document.createElement('optgroup');
+        mine.label = 'My sounds';
+        customSounds.forEach((s) => mine.append(new Option(s.name, `custom:${s.id}`)));
+        select.append(mine);
+      }
+      select.value = resolveSound(value);
+    }
+
+    // ================= IndexedDB (uploaded sounds) =================
+    let dbPromise = null;
+    function openDB() {
+      dbPromise ??= new Promise((resolve, reject) => {
+        const req = indexedDB.open('todo-app', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('sounds', { keyPath: 'id' });
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      return dbPromise;
+    }
+    async function dbRun(mode, fn) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('sounds', mode);
+        const req = fn(tx.objectStore('sounds'));
+        tx.oncomplete = () => resolve(req.result);
+        tx.onerror = tx.onabort = () => reject(tx.error);
+      });
+    }
+    const dbAll = () => dbRun('readonly', (s) => s.getAll());
+    const dbPut = (rec) => dbRun('readwrite', (s) => s.put(rec));
+    const dbDelete = (id) => dbRun('readwrite', (s) => s.delete(id));
+
+    async function loadCustomSounds() {
+      try {
+        const records = await dbAll();
+        customSounds = records
+          .sort((a, b) => a.added - b.added)
+          .map((r) => ({ ...r, url: URL.createObjectURL(new Blob([r.data], { type: r.type })) }));
+      } catch {
+        customSounds = [];
+      }
+    }
+
+    // Resolves true if the browser can actually decode the file
+    function canPlay(url) {
+      return new Promise((resolve) => {
+        const a = new Audio();
+        const done = (ok) => { clearTimeout(timer); a.removeAttribute('src'); resolve(ok); };
+        const timer = setTimeout(() => done(false), 8000);
+        a.preload = 'metadata';
+        a.onloadedmetadata = () => done(true);
+        a.onerror = () => done(false);
+        a.src = url;
+      });
+    }
+
+    async function addSoundFiles(files) {
+      for (const file of files) {
+        if (!/\.(mp3|wav|m4a)$/i.test(file.name) && !file.type.startsWith('audio/')) {
+          toast(`${file.name} isn't an MP3, WAV or M4A file`);
+          continue;
+        }
+        if (file.size > 25 * 1024 * 1024) { toast(`${file.name} is too big (max 25 MB)`); continue; }
+        const url = URL.createObjectURL(file);
+        if (!(await canPlay(url))) {
+          URL.revokeObjectURL(url);
+          toast(`This browser can't play ${file.name}`);
+          continue;
+        }
+        const rec = {
+          id: uid(),
+          name: file.name.replace(/\.[^.]+$/, ''),
+          type: file.type || 'audio/mpeg',
+          data: await file.arrayBuffer(),
+          added: Date.now(),
+        };
+        try {
+          await dbPut(rec);
+        } catch {
+          URL.revokeObjectURL(url);
+          toast("Couldn't save the sound in this browser");
+          continue;
+        }
+        customSounds.push({ ...rec, url });
+        toast(`Added “${rec.name}”`);
+      }
+      refreshSoundUI();
+    }
+
+    async function deleteSound(sound) {
+      if (!confirm(`Delete the sound “${sound.name}”? Alarms using it will switch to the default sound.`)) return;
+      stopPreview();
+      try { await dbDelete(sound.id); } catch { /* already gone */ }
+      URL.revokeObjectURL(sound.url);
+      customSounds = customSounds.filter((s) => s !== sound);
+      const key = `custom:${sound.id}`;
+      alarms.forEach((a) => { if (a.sound === key) a.sound = DEFAULT_SOUND; });
+      if (settings.taskSound === key) { settings.taskSound = DEFAULT_SOUND; saveSettings(); }
+      saveAlarms();
+      refreshSoundUI();
+      toast('Sound deleted');
+    }
+
+    function renderSoundList() {
+      const list = $('sound-list');
+      list.innerHTML = '';
+      const entries = [
+        ...Object.entries(BUILTIN).map(([key, s]) => ({ id: `builtin:${key}`, name: s.name, note: 'Built-in' })),
+        ...customSounds.map((s) => ({ id: `custom:${s.id}`, name: s.name, note: 'Uploaded', sound: s })),
+      ];
+      for (const entry of entries) {
+        const li = document.createElement('li');
+        li.className = 'sound-item';
+        const name = document.createElement('span');
+        name.className = 'sound-name';
+        name.textContent = entry.name;
+        const note = document.createElement('small');
+        note.textContent = entry.note;
+        name.append(note);
+        const play = document.createElement('button');
+        play.type = 'button';
+        play.className = 'preview-btn';
+        play.textContent = '▶';
+        play.setAttribute('aria-label', 'Play preview');
+        play.title = `Play ${entry.name}`;
+        play.addEventListener('click', () => togglePreview(play, entry.id));
+        li.append(name, play);
+        if (entry.sound) {
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'icon-btn danger';
+          del.textContent = '🗑';
+          del.title = `Delete ${entry.name}`;
+          del.setAttribute('aria-label', `Delete ${entry.name}`);
+          del.addEventListener('click', () => deleteSound(entry.sound));
+          li.append(del);
+        }
+        list.append(li);
+      }
+    }
+
+    function refreshSoundUI() {
+      stopPreview();
+      fillSoundSelect($('task-sound'), settings.taskSound);
+      if ($('alarm-editor').open) fillSoundSelect($('ae-sound'), $('ae-sound').value);
+      renderSoundList();
+    }
+
+    $('volume').value = settings.volume;
+    $('volume').addEventListener('change', (e) => {
+      settings.volume = Number(e.target.value);
+      saveSettings();
+      togglePreview($('task-sound-preview'), settings.taskSound);
+    });
+    $('task-sound').addEventListener('change', (e) => {
+      settings.taskSound = e.target.value;
+      saveSettings();
+    });
+    $('task-sound-preview').addEventListener('click', (e) => togglePreview(e.currentTarget, $('task-sound').value));
+    $('upload-btn').addEventListener('click', () => $('sound-upload').click());
+    $('sound-upload').addEventListener('change', (e) => {
+      addSoundFiles([...e.target.files]);
+      e.target.value = '';
+    });
+
+    // ================= To-Do =================
+    let todos = load('todos', []);
+    const saveTodos = () => store('todos', todos);
+
+    // Earliest due date first; tasks without a date last; ties keep the order they were added
+    const sortedTodos = () => [...todos].sort((a, b) =>
+      a.due && b.due ? a.due.localeCompare(b.due) : a.due ? -1 : b.due ? 1 : 0);
+
+    function renderTodos() {
+      const list = $('todo-list');
+      list.innerHTML = '';
+      const today = dateStr();
+
+      for (const todo of sortedTodos()) {
+        const li = document.createElement('li');
+        li.className = 'task' + (todo.done ? ' done' : '');
+
+        const check = document.createElement('label');
+        check.className = 'check';
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.checked = todo.done;
+        box.setAttribute('aria-label', `Done: ${todo.text}`);
+        box.addEventListener('change', () => { todo.done = box.checked; saveTodos(); renderTodos(); });
+        check.append(box);
+
+        const text = document.createElement('span');
+        text.className = 'task-text';
+        text.textContent = todo.text;
+
+        const meta = document.createElement('div');
+        meta.className = 'task-meta';
+
+        const due = document.createElement('input');
+        due.type = 'date';
+        due.className = 'chip-input';
+        due.value = todo.due || '';
+        due.title = todo.due ? 'Due date (tap to change)' : 'Set a due date';
+        due.setAttribute('aria-label', `Due date for ${todo.text}`);
+        if (todo.due && !todo.done) {
+          if (todo.due < today) due.classList.add('overdue');
+          else if (todo.due === today) due.classList.add('today');
+        }
+        due.addEventListener('change', () => { todo.due = due.value; saveTodos(); renderTodos(); });
+
+        // Reminder: bell button opens a hidden date+time picker
+        const wrap = document.createElement('span');
+        wrap.className = 'alarm-wrap';
+        const picker = document.createElement('input');
+        picker.type = 'datetime-local';
+        picker.className = 'alarm-input';
+        picker.tabIndex = -1;
+        picker.setAttribute('aria-hidden', 'true');
+        picker.value = todo.alarm || '';
+        picker.addEventListener('change', () => {
+          todo.alarm = picker.value;
+          todo.alarmFired = false;
+          saveTodos();
+          renderTodos();
+          if (todo.alarm) toast(`Reminder set for ${formatWhen(todo.alarm)}`);
+        });
+        const bell = document.createElement('button');
+        bell.className = 'chip-btn' + (todo.alarm ? ' set' : '');
+        bell.textContent = todo.alarm ? `⏰ ${formatWhen(todo.alarm)}` : '🔔';
+        bell.title = todo.alarm ? 'Change reminder' : 'Set a reminder';
+        bell.setAttribute('aria-label', `${bell.title} for ${todo.text}`);
+        bell.addEventListener('click', () => {
+          unlockAudio();
+          requestNotifications();
+          if (!picker.value) picker.value = toLocalInput(new Date(Date.now() + 60 * MINUTE));
+          try { picker.showPicker(); } catch { picker.focus(); }
+        });
+        wrap.append(bell, picker);
+        if (todo.alarm) {
+          const clear = document.createElement('button');
+          clear.className = 'icon-btn small';
+          clear.textContent = '×';
+          clear.title = 'Remove reminder';
+          clear.setAttribute('aria-label', `Remove reminder for ${todo.text}`);
+          clear.addEventListener('click', () => { todo.alarm = ''; todo.alarmFired = false; saveTodos(); renderTodos(); });
+          wrap.append(clear);
+        }
+
+        const del = document.createElement('button');
+        del.className = 'icon-btn danger delete-btn';
+        del.textContent = '🗑';
+        del.title = 'Delete task';
+        del.setAttribute('aria-label', `Delete ${todo.text}`);
+        del.addEventListener('click', () => { todos.splice(todos.indexOf(todo), 1); saveTodos(); renderTodos(); });
+
+        meta.append(due, wrap);
+        li.append(check, text, meta, del);
+        list.append(li);
+      }
+
+      const left = todos.filter((t) => !t.done).length;
+      $('todo-count').textContent = `${left} item${left === 1 ? '' : 's'} left`;
+      $('todo-empty').hidden = todos.length > 0;
+    }
+
+    $('todo-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = $('todo-input').value.trim();
+      if (!text) return;
+      const due = $('due-input').value;
+      const time = $('reminder-input').value;
+
+      // Reminder rings on the due date at that time; with no due date, today
+      // (or tomorrow if that time has already passed today)
+      let alarm = '';
+      if (time) {
+        alarm = `${due || dateStr()}T${time}`;
+        if (!due && new Date(alarm).getTime() <= Date.now()) {
+          alarm = `${dateStr(new Date(Date.now() + 24 * 60 * MINUTE))}T${time}`;
+        }
+        unlockAudio();
+        requestNotifications();
+      }
+
+      todos.push({ text, done: false, due, alarm, alarmFired: false });
+      $('todo-input').value = '';
+      $('due-input').value = '';
+      $('reminder-input').value = '';
+      saveTodos();
+      renderTodos();
+      if (alarm) toast(`Reminder set for ${formatWhen(alarm)}`);
+      checkAll();
+    });
+
+    $('clear-done').addEventListener('click', () => {
+      todos = todos.filter((t) => !t.done);
+      saveTodos();
+      renderTodos();
+    });
+
+    // ================= Alarms =================
+    // { id, time: "HH:MM", label, days: [0-6, 0 = Sunday], enabled, sound, snoozeUntil: ms | null }
+    let alarms = load('alarms', []);
+    const saveAlarms = () => store('alarms', alarms);
+
+    const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0]; // Monday first
+    const dayName = (d, style) => new Intl.DateTimeFormat([], { weekday: style }).format(new Date(2024, 0, 7 + d)); // Jan 7 2024 = Sunday
+
+    function formatDays(days) {
+      const set = new Set(days);
+      if (!set.size) return 'Once';
+      if (set.size === 7) return 'Every day';
+      if (set.size === 5 && [1, 2, 3, 4, 5].every((d) => set.has(d))) return 'Weekdays';
+      if (set.size === 2 && set.has(0) && set.has(6)) return 'Weekends';
+      return DAY_ORDER.filter((d) => set.has(d)).map((d) => dayName(d, 'short')).join(', ');
+    }
+
+    function atTime(base, time, addDays = 0) {
+      const [h, m] = time.split(':').map(Number);
+      const d = new Date(base);
+      d.setDate(d.getDate() + addDays);
+      d.setHours(h, m, 0, 0);
+      return d;
+    }
+
+    // Next time this alarm will ring (ms), or null if it's off
+    function nextRing(a, now = Date.now()) {
+      if (a.snoozeUntil) return a.snoozeUntil;
+      if (!a.enabled) return null;
+      for (let i = 0; i <= 7; i++) {
+        const d = atTime(now, a.time, i);
+        if (d.getTime() > now && (!a.days.length || a.days.includes(d.getDay()))) return d.getTime();
+      }
+      return null;
+    }
+
+    // Did this alarm's time fall in the window (from, to]? Checking a window instead of
+    // "is it exactly HH:MM now" means a late timer tick can't skip an alarm.
+    function ringsBetween(a, from, to) {
+      for (const offset of [0, -1]) {
+        const d = atTime(to, a.time, offset);
+        const t = d.getTime();
+        if (t > from && t <= to && (!a.days.length || a.days.includes(d.getDay()))) return true;
+      }
+      return false;
+    }
+
+    function renderAlarms() {
+      const list = $('alarm-list');
+      list.innerHTML = '';
+      const sorted = [...alarms].sort((a, b) => a.time.localeCompare(b.time));
+
+      for (const a of sorted) {
+        const next = nextRing(a);
+        const li = document.createElement('li');
+        li.className = 'alarm-card' + (a.enabled || a.snoozeUntil ? '' : ' off');
+
+        const main = document.createElement('button');
+        main.className = 'alarm-main';
+        main.setAttribute('aria-label', `Edit alarm ${a.time} ${a.label || ''}`);
+        main.addEventListener('click', () => openEditor(a));
+        const time = document.createElement('span');
+        time.className = 'alarm-time';
+        setTimeText(time, atTime(Date.now(), a.time));
+        const info = document.createElement('span');
+        info.className = 'alarm-info';
+        const label = document.createElement('b');
+        label.textContent = a.label || 'Alarm';
+        info.append(label, ` · ${formatDays(a.days)}`);
+        main.append(time, info);
+        if (next) {
+          const nextEl = document.createElement('span');
+          nextEl.className = 'alarm-next';
+          nextEl.textContent = a.snoozeUntil
+            ? `💤 Snoozed until ${formatTime(new Date(a.snoozeUntil))}`
+            : `Rings in ${relative(next)}`;
+          main.append(nextEl);
+        }
+
+        const sw = document.createElement('label');
+        sw.className = 'switch';
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.setAttribute('role', 'switch');
+        input.checked = a.enabled || !!a.snoozeUntil;
+        input.setAttribute('aria-label', `${a.label || 'Alarm'} at ${formatTime(atTime(Date.now(), a.time))}`);
+        input.addEventListener('change', () => {
+          a.enabled = input.checked;
+          a.snoozeUntil = null;
+          saveAlarms();
+          renderAlarms();
+          if (a.enabled) { unlockAudio(); toast(`Alarm set for ${relative(nextRing(a))} from now`); }
+        });
+        const track = document.createElement('span');
+        track.className = 'track';
+        sw.append(input, track);
+
+        li.append(main, sw);
+        list.append(li);
+      }
+
+      $('alarm-empty').hidden = alarms.length > 0;
+
+      // Summary of the soonest alarm
+      const upcoming = alarms.map((a) => ({ a, t: nextRing(a) })).filter((x) => x.t).sort((x, y) => x.t - y.t)[0];
+      if (upcoming) {
+        const d = new Date(upcoming.t);
+        const day = dateStr(d) === dateStr() ? 'Today' : d.toLocaleDateString([], { weekday: 'short' });
+        $('next-alarm-title').textContent = `Next alarm in ${relative(upcoming.t)}`;
+        $('next-alarm-sub').textContent = `${day}, ${formatTime(d)} · ${upcoming.a.label || 'Alarm'}`;
+      } else {
+        $('next-alarm-title').textContent = alarms.length ? 'All alarms are off' : 'No alarms on';
+        $('next-alarm-sub').textContent = 'Tap “New alarm” to add one';
+      }
+    }
+
+    // ---- Alarm editor ----
+    const editor = $('alarm-editor');
+    let editingId = null;
+    const editorDays = new Set();
+
+    const dayButtons = DAY_ORDER.map((d) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'day';
+      b.textContent = dayName(d, 'narrow');
+      b.setAttribute('aria-label', dayName(d, 'long'));
+      b.addEventListener('click', () => {
+        editorDays.has(d) ? editorDays.delete(d) : editorDays.add(d);
+        syncDays();
+      });
+      $('ae-days').append(b);
+      return { d, b };
+    });
+    function syncDays() {
+      dayButtons.forEach(({ d, b }) => b.setAttribute('aria-pressed', editorDays.has(d)));
+      $('repeat-hint').textContent = editorDays.size
+        ? `Repeats: ${formatDays([...editorDays])}`
+        : 'Rings once, then turns itself off';
+    }
+    document.querySelectorAll('.quick-days button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        editorDays.clear();
+        btn.dataset.days.split(',').filter(Boolean).forEach((d) => editorDays.add(Number(d)));
+        syncDays();
+      });
+    });
+
+    function openEditor(alarm) {
+      unlockAudio();
+      editingId = alarm?.id || null;
+      $('editor-title').textContent = alarm ? 'Edit alarm' : 'New alarm';
+      const soon = new Date(Date.now() + 60 * MINUTE);
+      $('ae-time').value = alarm?.time || `${pad(soon.getHours())}:${pad(soon.getMinutes())}`;
+      $('ae-label').value = alarm?.label || '';
+      editorDays.clear();
+      (alarm?.days || []).forEach((d) => editorDays.add(d));
+      syncDays();
+      fillSoundSelect($('ae-sound'), alarm?.sound || DEFAULT_SOUND);
+      $('ae-delete').hidden = !alarm;
+      editor.showModal();
+    }
+
+    $('new-alarm').addEventListener('click', () => openEditor(null));
+    $('ae-cancel').addEventListener('click', () => editor.close());
+    editor.addEventListener('close', stopPreview);
+    $('ae-sound-preview').addEventListener('click', (e) => togglePreview(e.currentTarget, $('ae-sound').value));
+    $('ae-sound').addEventListener('change', stopPreview);
+
+    $('alarm-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const time = $('ae-time').value;
+      if (!time) return;
+      const data = {
+        time,
+        label: $('ae-label').value.trim(),
+        days: [...editorDays].sort(),
+        sound: $('ae-sound').value,
+        enabled: true,
+        snoozeUntil: null,
+      };
+      let alarm = alarms.find((a) => a.id === editingId);
+      if (alarm) Object.assign(alarm, data);
+      else { alarm = { id: uid(), ...data }; alarms.push(alarm); }
+      saveAlarms();
+      renderAlarms();
+      editor.close();
+      requestNotifications();
+      toast(`Alarm set for ${relative(nextRing(alarm))} from now`);
+    });
+
+    $('ae-delete').addEventListener('click', () => {
+      alarms = alarms.filter((a) => a.id !== editingId);
+      saveAlarms();
+      renderAlarms();
+      editor.close();
+      toast('Alarm deleted');
+    });
+
+    // ================= Notifications =================
+    function requestNotifications() {
+      if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+    }
+    async function notify(title, body) {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      const options = { body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'todo-alarm', renotify: true, requireInteraction: true };
+      try {
+        // Installed apps (especially on Android) must show notifications through the service worker
+        const reg = 'serviceWorker' in navigator && await navigator.serviceWorker.getRegistration();
+        if (reg) await reg.showNotification(title, options);
+        else new Notification(title, options);
+      } catch { /* notifications not available here */ }
+    }
+
+    // ================= Ringing =================
+    const ringScreen = $('ring-screen');
+    const baseTitle = document.title;
+    const ringQueue = [];
+    let ringing = null; // { item, player }
+    let clockTimer = null;
+
+    const targetOf = (item) => item.alarm || item.todo;
+    function queueRing(item) {
+      if (ringing && targetOf(ringing.item) === targetOf(item)) return;
+      if (ringQueue.some((q) => targetOf(q) === targetOf(item))) return;
+      ringQueue.push(item);
+      notify(item.kind === 'alarm' ? `⏰ ${item.alarm.label || 'Alarm'}` : '⏰ Task reminder',
+             item.kind === 'alarm' ? formatTime(new Date()) : item.todo.text);
+    }
+
+    function updateRingClock() { setTimeText($('ring-clock'), new Date()); }
+
+    function showNextRing() {
+      if (ringing) return;
+      while (ringQueue.length) {
+        const item = ringQueue.shift();
+        if (item.kind === 'task' && !todos.includes(item.todo)) continue;   // deleted meanwhile
+        if (item.kind === 'alarm' && !alarms.includes(item.alarm)) continue;
+
+        const isTask = item.kind === 'task';
+        if (editor.open) editor.close();
+        stopPreview();
+        $('ring-kind').textContent = isTask ? 'Task reminder' : 'Alarm';
+        $('ring-label').textContent = isTask ? item.todo.text : (item.alarm.label || 'Alarm');
+        $('ring-done').hidden = !isTask;
+        $('ring-hint').hidden = true;
+        updateRingClock();
+        clockTimer = setInterval(updateRingClock, 1000);
+        ringScreen.hidden = false;
+        document.body.classList.add('is-ringing');
+        document.title = `⏰ ${$('ring-label').textContent}`;
+
+        const soundId = isTask ? settings.taskSound : item.alarm.sound;
+        ringing = { item, soundId, player: startSound(soundId, { loop: true }) };
+        watchSound();
+        $('ring-stop').focus();
+        return;
+      }
+    }
+
+    // If the browser blocked the sound (no tap on the page yet), ask for a tap
+    function watchSound() {
+      const current = ringing;
+      current.player.started.then((ok) => { if (ringing === current) $('ring-hint').hidden = ok; });
+    }
+    ringScreen.addEventListener('pointerdown', (e) => {
+      if (!ringing || $('ring-hint').hidden || e.target.closest('button')) return;
+      ringing.player.stop();
+      ringing.player = startSound(ringing.soundId, { loop: true });
+      watchSound();
+    });
+
+    function endRing(action) {
+      if (!ringing) return;
+      const { item, player } = ringing;
+      player.stop();
+      clearInterval(clockTimer);
+      ringing = null;
+      ringScreen.hidden = true;
+      document.body.classList.remove('is-ringing');
+      document.title = baseTitle;
+
+      if (item.kind === 'alarm') {
+        const a = item.alarm;
+        a.snoozeUntil = action === 'snooze' ? Date.now() + 5 * MINUTE : null;
+        saveAlarms();
+        renderAlarms();
+      } else {
+        const t = item.todo;
+        if (action === 'snooze') {
+          t.alarm = toLocalInput(new Date(Date.now() + 5 * MINUTE));
+          t.alarmFired = false;
+        } else {
+          t.alarm = '';
+          if (action === 'done') t.done = true;
+        }
+        saveTodos();
+        renderTodos();
+      }
+      if (action === 'snooze') toast('Snoozed for 5 minutes');
+      showNextRing();
+    }
+    $('ring-stop').addEventListener('click', () => endRing('stop'));
+    $('ring-snooze').addEventListener('click', () => endRing('snooze'));
+    $('ring-done').addEventListener('click', () => endRing('done'));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ringing) endRing('stop'); });
+
+    // ================= Scheduler (runs every second) =================
+    let lastCheck = Date.now();
+    function checkAll() {
+      const now = Date.now();
+      const from = Math.max(lastCheck, now - 60 * MINUTE); // after sleep, only catch up on the last hour
+      lastCheck = now;
+
+      let alarmsChanged = false;
+      for (const a of alarms) {
+        if (a.snoozeUntil) {
+          if (a.snoozeUntil <= now) {
+            a.snoozeUntil = null;
+            queueRing({ kind: 'alarm', alarm: a });
+            alarmsChanged = true;
+          }
+        } else if (a.enabled && ringsBetween(a, from, now)) {
+          if (!a.days.length) a.enabled = false; // one-time alarms switch off after ringing
+          queueRing({ kind: 'alarm', alarm: a });
+          alarmsChanged = true;
+        }
+      }
+      if (alarmsChanged) { saveAlarms(); renderAlarms(); }
+
+      let todosChanged = false;
+      for (const t of todos) {
+        if (t.alarm && !t.alarmFired && !t.done && new Date(t.alarm).getTime() <= now) {
+          t.alarmFired = true;
+          queueRing({ kind: 'task', todo: t });
+          todosChanged = true;
+        }
+      }
+      if (todosChanged) saveTodos();
+
+      showNextRing();
+    }
+
+    // Stop clears a task reminder, so one still set was never handled
+    // (e.g. the page was closed while it rang): let it ring again.
+    todos.forEach((t) => { if (t.alarm) t.alarmFired = false; });
+
+    // Keep "Rings in…" texts fresh
+    setInterval(() => { if (!$('view-alarms').hidden) renderAlarms(); }, 30 * 1000);
+
+    // ================= Theme =================
+    function applyTheme(dark) {
+      document.body.classList.toggle('dark', dark);
+      $('theme-icon').textContent = dark ? '☀️' : '🌙';
+      $('theme-label').textContent = dark ? 'Light' : 'Dark';
+      $('theme-toggle').setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+      document.querySelector('meta[name="theme-color"]').content = dark ? '#1e1b4b' : '#7c3aed';
+    }
+    const savedTheme = localStorage.getItem('theme');
+    applyTheme(savedTheme ? savedTheme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches);
+    $('theme-toggle').addEventListener('click', () => {
+      const dark = !document.body.classList.contains('dark');
+      applyTheme(dark);
+      localStorage.setItem('theme', dark ? 'dark' : 'light');
+    });
+
+    // ================= Installable web app =================
+    // Service workers only run over http(s), not when the file is opened directly
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('sw.js');
+    }
+    let installPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      installPrompt = e;
+      $('install-btn').hidden = false;
+    });
+    $('install-btn').addEventListener('click', async () => {
+      if (!installPrompt) return;
+      installPrompt.prompt();
+      await installPrompt.userChoice;
+      installPrompt = null;
+      $('install-btn').hidden = true;
+    });
+    window.addEventListener('appinstalled', () => { $('install-btn').hidden = true; installPrompt = null; });
+
+    // ================= Bubbles =================
+    const bubbleCount = innerWidth < 720 ? 10 : 18;
+    for (let i = 0; i < bubbleCount; i++) {
+      const b = document.createElement('span');
+      b.className = 'bubble';
+      const size = 20 + Math.random() * 90;
+      const rise = 12 + Math.random() * 16;
+      const sway = 3 + Math.random() * 4;
+      b.style.width = b.style.height = `${size}px`;
+      b.style.left = `${Math.random() * 100}%`;
+      b.style.animationDuration = `${rise}s, ${sway}s`;
+      b.style.animationDelay = `${-Math.random() * rise}s, ${-Math.random() * sway}s`; // already mid-flight on load
+      $('bubbles').append(b);
+    }
+
+    // ================= Start =================
+    renderTodos();
+    renderAlarms();
+    refreshSoundUI();
+    showTab(location.hash.slice(1) || localStorage.getItem('tab') || 'todo');
+    loadCustomSounds().then(refreshSoundUI);
+    setInterval(checkAll, 1000);
+  </script>
+</body>
+</html>
